@@ -9,6 +9,7 @@ import { detectPiiRedaction } from "./pii-redaction.js";
 
 const PDFJS_CDN = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs";
 const PDFJS_WORKER_CDN = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+const SCRIBE_BROWSER_PATH = "/node_modules/scribe.js-ocr/scribe.js";
 const PDF_SCALE = 1.75;
 const MAX_PDF_PAGES = 8;
 
@@ -33,7 +34,12 @@ const NAME_TOKEN_IGNORE_PATTERN =
   /^(homework|homewk|hmwk|problem|exam|midterm|final|section|assignment|solution|solutions|page|name|student|hw|white|paper|report|notes|lecture|example|question|questions|answer|answers)$/i;
 
 let tesseractWorkerPromise = null;
+let scribeModulePromise = null;
 let pdfjsPromise = null;
+const OcrEngine = {
+  TESSERACT: "tesseract",
+  SCRIBE: "scribe",
+};
 const VisualMethod = {
   OCR_ONLY: "ocr-only",
   LAYOUT_ONLY: "layout-only",
@@ -49,6 +55,13 @@ function normalizeVisualMethod(value) {
     return value;
   }
   return VisualMethod.HYBRID;
+}
+
+function normalizeOcrEngine(value) {
+  if (value === OcrEngine.SCRIBE || value === OcrEngine.TESSERACT) {
+    return value;
+  }
+  return OcrEngine.TESSERACT;
 }
 
 function isLikelyText(file) {
@@ -787,6 +800,28 @@ async function getTesseractWorker() {
   return tesseractWorkerPromise;
 }
 
+async function getScribeModule() {
+  if (!scribeModulePromise) {
+    scribeModulePromise = (async () => {
+      let imported;
+      try {
+        imported = await import(/* @vite-ignore */ SCRIBE_BROWSER_PATH);
+      } catch (error) {
+        throw new Error(
+          "Scribe.js OCR is not installed. Run `npm install scribe.js-ocr`, then retry."
+        );
+      }
+      const scribe = imported?.default || imported;
+      if (!scribe || typeof scribe.extractText !== "function") {
+        throw new Error("Installed scribe.js-ocr package did not expose extractText.");
+      }
+      return scribe;
+    })();
+  }
+
+  return scribeModulePromise;
+}
+
 async function getPdfJs() {
   if (!pdfjsPromise) {
     pdfjsPromise = (async () => {
@@ -965,7 +1000,124 @@ async function recognizeFromBlob(blob) {
   };
 }
 
-async function recognizeBestFromCanvas(canvas) {
+function normalizeScribeEntries(entries) {
+  if (!Array.isArray(entries)) return [];
+  return entries
+    .map((entry) => {
+      const bbox = entry?.bbox || entry?.box || entry?.rect || null;
+      const x0 = Number(bbox?.x0 ?? bbox?.left ?? bbox?.x ?? bbox?.x1 ?? NaN);
+      const y0 = Number(bbox?.y0 ?? bbox?.top ?? bbox?.y ?? bbox?.y1 ?? NaN);
+      const derivedX1 =
+        bbox?.x1 ??
+        bbox?.right ??
+        (Number.isFinite(x0) && Number.isFinite(Number(bbox?.width)) ? x0 + Number(bbox.width) : NaN);
+      const derivedY1 =
+        bbox?.y1 ??
+        bbox?.bottom ??
+        (Number.isFinite(y0) && Number.isFinite(Number(bbox?.height)) ? y0 + Number(bbox.height) : NaN);
+      const x1 = Number(derivedX1);
+      const y1 = Number(derivedY1);
+      const text = String(entry?.text ?? entry?.value ?? entry?.word ?? "").trim();
+      if (!text) return null;
+      if (![x0, y0, x1, y1].every(Number.isFinite) || x1 <= x0 || y1 <= y0) {
+        return { text };
+      }
+      return {
+        text,
+        bbox: { x0, y0, x1, y1 },
+        line_num: entry?.line_num ?? entry?.lineNum ?? null,
+        par_num: entry?.par_num ?? entry?.parNum ?? null,
+        block_num: entry?.block_num ?? entry?.blockNum ?? null,
+      };
+    })
+    .filter(Boolean);
+}
+
+function parseHocrTitleBox(title) {
+  const match = String(title || "").match(/\bbbox\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/i);
+  if (!match) return null;
+  const x0 = Number(match[1]);
+  const y0 = Number(match[2]);
+  const x1 = Number(match[3]);
+  const y1 = Number(match[4]);
+  if (![x0, y0, x1, y1].every(Number.isFinite) || x1 <= x0 || y1 <= y0) return null;
+  return { x0, y0, x1, y1 };
+}
+
+function parseScribeHocr(hocrString) {
+  const raw = String(hocrString || "").trim();
+  if (!raw) {
+    return { text: "", words: [], lines: [] };
+  }
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(raw, "text/html");
+  const lineNodes = [...doc.querySelectorAll(".ocr_line")];
+  const wordNodes = [...doc.querySelectorAll(".ocrx_word")];
+
+  const lines = lineNodes
+    .map((node, index) => {
+      const bbox = parseHocrTitleBox(node.getAttribute("title"));
+      const text = String(node.textContent || "").replace(/\s+/g, " ").trim();
+      if (!bbox || !text) return null;
+      return {
+        text,
+        bbox,
+        line_num: index + 1,
+        par_num: 1,
+        block_num: 1,
+      };
+    })
+    .filter(Boolean);
+
+  const words = wordNodes
+    .map((node) => {
+      const bbox = parseHocrTitleBox(node.getAttribute("title"));
+      const text = String(node.textContent || "").replace(/\s+/g, " ").trim();
+      if (!bbox || !text) return null;
+      const lineNode = node.closest(".ocr_line");
+      const lineIndex = lineNode ? lineNodes.indexOf(lineNode) : -1;
+      return {
+        text,
+        bbox,
+        line_num: lineIndex >= 0 ? lineIndex + 1 : null,
+        par_num: 1,
+        block_num: 1,
+      };
+    })
+    .filter(Boolean);
+
+  const text = String(doc.body?.textContent || "").replace(/\s+/g, " ").trim();
+  return { text, words, lines };
+}
+
+async function recognizeFromBlobWithScribe(blob, fileName = "page.png") {
+  const scribe = await getScribeModule();
+  const file = new File([blob], fileName, { type: blob.type || "image/png" });
+  await scribe.init({ ocr: true, font: true });
+  await scribe.importFiles([file]);
+  await scribe.recognize({ langs: ["eng"] });
+
+  const [text, hocr] = await Promise.all([
+    scribe.exportData("txt"),
+    scribe.exportData("hocr"),
+  ]);
+
+  const parsed = parseScribeHocr(hocr);
+
+  // Clear document state between variant runs so each pass starts cleanly.
+  await scribe.clear();
+
+  return {
+    text: String(text || parsed.text || "").trim(),
+    words: parsed.words,
+    lines: parsed.lines,
+  };
+}
+
+async function recognizeBestFromCanvas(canvas, options = {}) {
+  const ocrEngine = normalizeOcrEngine(options.ocrEngine);
+  const sourceName = String(options.fileName || "page.png");
   const variants = [{ kind: "original", canvas, scaleX: 1, scaleY: 1 }];
   const contrastVariant = createOcrVariantCanvas(canvas, "contrast");
   if (contrastVariant) variants.push({ kind: "contrast", ...contrastVariant });
@@ -976,7 +1128,10 @@ async function recognizeBestFromCanvas(canvas) {
 
   for (const variant of variants) {
     const blob = await canvasToBlob(variant.canvas);
-    const rawOutput = await recognizeFromBlob(blob);
+    const rawOutput =
+      ocrEngine === OcrEngine.SCRIBE
+        ? await recognizeFromBlobWithScribe(blob, sourceName.replace(/\.[^.]+$/, `-${variant.kind}.png`))
+        : await recognizeFromBlob(blob);
     const output =
       variant.scaleX === 1 && variant.scaleY === 1
         ? rawOutput
@@ -995,7 +1150,7 @@ async function buildVisualPageFromCanvas(canvas, pageNumber, options = {}) {
   const visualMethod = normalizeVisualMethod(options.visualMethod);
   const useOcrBoxes = visualMethod !== VisualMethod.LAYOUT_ONLY;
   const useLayoutBoxes = visualMethod !== VisualMethod.OCR_ONLY;
-  const ocr = await recognizeBestFromCanvas(canvas);
+  const ocr = await recognizeBestFromCanvas(canvas, options);
   let redactionBoxes = [];
   let piiDetections = [];
   let layoutDetections = [];

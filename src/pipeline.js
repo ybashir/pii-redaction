@@ -66,6 +66,7 @@ function collectVisualFindings(visualPages) {
 export async function runLocalRedaction({
   mode,
   visualMethod = "hybrid",
+  ocrEngine = "tesseract",
   files,
   roster,
   requireManualReview = false,
@@ -85,6 +86,7 @@ export async function runLocalRedaction({
   for (const [index, entry] of routed.entries()) {
     const extracted = await extractDocumentFromFile(entry.file, {
       visualMethod,
+      ocrEngine,
       onProgress(fileProgress = {}) {
         const rawValue = Number(fileProgress.value);
         const innerValue = Number.isFinite(rawValue) ? Math.min(1, Math.max(0, rawValue)) : 0;
@@ -134,6 +136,7 @@ export async function runLocalRedaction({
   return {
     mode,
     visualMethod,
+    ocrEngine,
     processedFiles: reviewQueue.length,
     totalFindings: reviewQueue.reduce((sum, r) => sum + r.findingCount, 0),
     totalVisualRedactions: reviewQueue.reduce((sum, r) => sum + (r.visualRedactionCount || 0), 0),

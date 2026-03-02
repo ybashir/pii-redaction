@@ -344,6 +344,7 @@ function StaticPagePreview({ page, src, alt }) {
 
 export default function App() {
   const [submissionFiles, setSubmissionFiles] = useState([]);
+  const [ocrEngine, setOcrEngine] = useState("tesseract");
   const [report, setReport] = useState(null);
   const [selectedPageIndex, setSelectedPageIndex] = useState(0);
   const [showText, setShowText] = useState(false);
@@ -415,6 +416,7 @@ export default function App() {
       const nextReport = await runLocalRedaction({
         mode: inferMode(submissionFiles),
         visualMethod: "hybrid",
+        ocrEngine,
         files: submissionFiles,
         roster: [],
         requireManualReview: false,
@@ -479,7 +481,7 @@ export default function App() {
             ) : null}
           </div>
 
-          <div className="mt-5 grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
+          <div className="mt-5 grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(10rem,14rem)_auto] md:items-end">
             <label className="grid gap-2 text-sm font-medium text-slate-700">
               Select files
               <input
@@ -488,6 +490,19 @@ export default function App() {
                 multiple
                 onChange={handleFileSelection}
               />
+            </label>
+
+            <label className="grid gap-2 text-sm font-medium text-slate-700">
+              OCR engine
+              <select
+                className="field-control"
+                value={ocrEngine}
+                onChange={(event) => setOcrEngine(event.target.value)}
+                disabled={isRunning}
+              >
+                <option value="tesseract">Tesseract.js</option>
+                <option value="scribe">Scribe.js</option>
+              </select>
             </label>
 
             <button
@@ -513,6 +528,7 @@ export default function App() {
                 ? `${submissionFiles.length} file${submissionFiles.length === 1 ? "" : "s"} selected`
                 : "No files selected"}
             </span>
+            <span>Using {ocrEngine === "scribe" ? "Scribe.js" : "Tesseract.js"} OCR</span>
           </div>
 
           {isRunning || progressValue > 0 ? (
@@ -548,19 +564,19 @@ export default function App() {
 
                 <div className="flex flex-wrap items-end gap-3">
                   {visualPages.length > 1 ? (
-                    <label className="grid gap-2 text-sm font-medium text-slate-700 md:min-w-36">
-                      Page
-                      <select
-                        className="field-control"
+                    <label className="grid gap-2 text-sm font-medium text-slate-700 md:min-w-56">
+                      <span>
+                        Page {selectedPage?.pageNumber || visualPages[selectedPageIndex]?.pageNumber || selectedPageIndex + 1}
+                      </span>
+                      <input
+                        className="h-2 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-brand"
+                        type="range"
+                        min="0"
+                        max={String(Math.max(0, visualPages.length - 1))}
+                        step="1"
                         value={String(selectedPageIndex)}
                         onChange={(event) => setSelectedPageIndex(Number(event.target.value))}
-                      >
-                        {visualPages.map((page, index) => (
-                          <option key={`page-${page.pageNumber}-${index}`} value={String(index)}>
-                            Page {page.pageNumber}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </label>
                   ) : null}
 

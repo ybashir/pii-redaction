@@ -381,6 +381,25 @@ export default function App() {
     }));
   }
 
+  function handleFileSelection(event) {
+    const nextFiles = Array.from(event.target.files || []);
+    setSubmissionFiles(nextFiles);
+    startTransition(() => {
+      setReport(null);
+      setSelectedPageIndex(0);
+      setEditedBoxesByPage({});
+      setSelectedBoxIndex(-1);
+    });
+    setShowText(false);
+    setProgressValue(0);
+    setProgressLabel("");
+    setStatus(
+      nextFiles.length > 0
+        ? "Files selected. Run redaction to generate a preview."
+        : "Select files and run."
+    );
+  }
+
   async function handleRun() {
     if (submissionFiles.length === 0) {
       setStatus("Select at least one file.");
@@ -441,36 +460,50 @@ export default function App() {
               Upload files, run redaction, review the output. Files stay in the browser.
             </p>
             <p className="text-sm font-medium text-slate-500">{status}</p>
-            {isRunning || progressValue > 0 ? (
-              <div className="space-y-2">
-                <div className="h-2 overflow-hidden rounded-full bg-slate-200">
-                  <div
-                    className="h-full rounded-full bg-brand transition-all duration-300"
-                    style={{ width: `${Math.max(6, Math.round(progressValue * 100))}%` }}
-                  />
-                </div>
-                <p className="text-xs font-medium text-slate-500">
-                  {progressLabel || "Processing..."} ({Math.round(progressValue * 100)}%)
-                </p>
-              </div>
-            ) : null}
           </div>
         </header>
 
         <section className="field-shell p-5">
-          <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="font-display text-xl font-semibold text-ink">Upload</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Choose files and run redaction in the browser.
+              </p>
+            </div>
+            {report ? (
+              <p className="text-sm font-medium text-slate-500">
+                {report.processedFiles} file{report.processedFiles === 1 ? "" : "s"}, {report.totalFindings} finding
+                {report.totalFindings === 1 ? "" : "s"}.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="mt-5 grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
             <label className="grid gap-2 text-sm font-medium text-slate-700">
-              Upload
+              Select files
               <input
                 className="field-control file:mr-4 file:rounded-lg file:border-0 file:bg-brand file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white"
                 type="file"
                 multiple
-                onChange={(event) => setSubmissionFiles(Array.from(event.target.files || []))}
+                onChange={handleFileSelection}
               />
             </label>
 
-            <button className="primary-btn md:min-w-40" type="button" onClick={handleRun} disabled={isRunning}>
-              {isRunning ? "Running..." : "Run"}
+            <button
+              className="relative overflow-hidden rounded-xl border border-brand bg-white px-5 py-3 text-sm font-semibold text-brand transition disabled:cursor-not-allowed disabled:opacity-70 md:min-w-40"
+              type="button"
+              onClick={handleRun}
+              disabled={isRunning}
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 bg-brand transition-all duration-300"
+                style={{ width: `${Math.round(clamp(progressValue, 0, 1) * 100)}%` }}
+              />
+              <span className="relative z-10 text-white mix-blend-difference">
+                {isRunning ? (progressLabel || "Running...") : progressValue >= 1 ? "Complete" : "Run"}
+              </span>
             </button>
           </div>
 
@@ -481,15 +514,24 @@ export default function App() {
                 : "No files selected"}
             </span>
           </div>
-        </section>
 
-        <section className="flex flex-col gap-6">
-          {selectedResult ? (
-            <div className="px-1 text-sm font-medium text-slate-500">
-              Showing {selectedResult.fileName}
+          {isRunning || progressValue > 0 ? (
+            <div className="mt-4 space-y-2 border-t border-frame pt-4">
+              <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="h-full rounded-full bg-brand transition-all duration-300"
+                  style={{ width: `${Math.max(6, Math.round(progressValue * 100))}%` }}
+                />
+              </div>
+              <p className="text-xs font-medium text-slate-500">
+                {progressLabel || "Processing..."} ({Math.round(progressValue * 100)}%)
+              </p>
             </div>
           ) : null}
 
+        </section>
+
+        <section className="flex flex-col gap-6">
           <div className="flex flex-col gap-6">
             <section className="field-shell p-5">
               <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -607,6 +649,7 @@ export default function App() {
                 </div>
               ) : null}
             </section>
+
           </div>
         </section>
       </div>

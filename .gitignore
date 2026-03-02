@@ -13,7 +13,7 @@ yarn-error.log*
 pnpm-debug.log*
 
 in*.png
-1763354504_0f2c01b9_Carter_Bell.pdf
+*.pdf
 spec.md
 plan.md
 redaction_examples/

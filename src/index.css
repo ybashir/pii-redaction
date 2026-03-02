@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color: #12212d;
+    background:
+      radial-gradient(circle at 15% 10%, rgba(159, 188, 221, 0.48), transparent 34%),
+      radial-gradient(circle at 85% 0%, rgba(238, 244, 251, 0.95), transparent 30%),
+      linear-gradient(180deg, #f7fbff 0%, #eef4fb 48%, #e8eef6 100%);
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  }
+
+  body {
+    @apply m-0 min-h-screen bg-transparent text-ink antialiased;
+  }
+
+  #root {
+    @apply min-h-screen;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .field-shell {
+    @apply rounded-2xl border border-frame bg-white/90 shadow-panel backdrop-blur-sm;
+  }
+
+  .field-control {
+    @apply w-full rounded-xl border border-frame bg-white px-4 py-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20;
+  }
+
+  .primary-btn {
+    @apply rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition hover:bg-brandDark disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .secondary-btn {
+    @apply rounded-xl border border-frame bg-white px-4 py-3 text-sm font-semibold text-ink transition hover:bg-mist disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .code-panel {
+    @apply min-h-[8rem] rounded-2xl border border-frame bg-slate-950 px-4 py-3 font-mono text-xs leading-6 text-slate-100;
+  }
+}

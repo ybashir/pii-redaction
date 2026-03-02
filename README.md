@@ -1,37 +1,52 @@
-# Client-Side PII Redaction Prototype
+# Client-Side PII Redaction
 
-Initial implementation scaffold for local-only FERPA-oriented redaction.
+This is a local, browser-based redaction tool for PDFs and images.
 
-## What is implemented
-- Browser UI for three upload modes:
-  - ZIP (one file/folder per student)
-  - Single multi-page PDF
-  - Gradescope export ZIP
-- Local-only roster ingest (CSV/TXT parsing in browser).
-- Two-stage redaction pipeline:
-  - OCR extraction (real route)
-    - Text files: direct extraction
-    - Images: in-browser OCR via `tesseract.js`
-    - PDFs: in-browser rasterization via `pdf.js` + OCR per page
-  - Heuristic redaction (emails, IDs, UIN patterns, optional roster-based matching)
-- Local ZIP extraction support for common ZIP entries:
-  - Stored (`method 0`) entries
-  - Deflate (`method 8`) entries without data-descriptor flag
-- Manual review queue with risk/confidence scoring.
-- Side-by-side original vs redacted preview.
-- Explicit bypass action (`I Already Redacted / Proceed Anyway`).
-- Node tests for heuristic and review scoring behavior.
+## Clone
+
+```bash
+git clone <your-repo-url>
+cd redaction
+```
+
+## Install
+
+```bash
+npm install
+```
 
 ## Run
-Open `index.html` in a browser.
+
+Start the local development server:
+
+```bash
+npm run dev
+```
+
+Then open the local URL shown by Vite, usually:
+
+```text
+http://localhost:5173
+```
+
+## Build
+
+To create a production build:
+
+```bash
+npm run build
+```
 
 ## Test
+
+To run the test suite:
+
 ```bash
 npm test
 ```
 
 ## Notes
-- OCR dependencies are loaded lazily from CDN in-browser (`tesseract.js` and `pdf.js`).
-- No submission content is sent to a backend by this prototype.
-- PDF OCR currently processes up to 8 pages per document in one run to keep browser resource usage bounded.
-- ZIP support intentionally targets a conservative subset and may reject unsupported archive variants.
+
+- Processing happens in the browser.
+- Uploaded files are not sent to a backend.
+- OCR supports `Tesseract.js`, and the app can also use `Scribe.js` if installed.
